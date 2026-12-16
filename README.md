@@ -1,5 +1,7 @@
 # mistral-vibe-cli-dockerized
 
+> An easy to use, privacy focused install script for Linux using docker to isolate Mistral Vibe CLI from the system and only grants access to the folder it was started in.
+
 Run the **Mistral Vibe CLI inside Docker — one isolated container per project, with the Ultracode multi-subagent workflow built in** — using a single installer script: [`install-mistral.sh`](install-mistral.sh).
 
 Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes. The installer also seeds the **Ultracode** agent setup (orchestrator, subagents, guard hooks, `AGENTS.md`) as the shared global `.vibe`, so every project container runs it out of the box.
