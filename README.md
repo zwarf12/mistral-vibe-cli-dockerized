@@ -1,16 +1,16 @@
 # mistral-vibe-cli-dockerized
 
-Run the **Mistral Vibe CLI inside Docker — one isolated container per project, with the ultracode multi-subagent workflow built in** — using a single installer script: [`install-mistral.sh`](install-mistral.sh).
+Run the **Mistral Vibe CLI inside Docker — one isolated container per project, with the Ultracode multi-subagent workflow built in** — using a single installer script: [`install-mistral.sh`](install-mistral.sh).
 
-Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes. The installer also seeds the **ultracode** agent setup (orchestrator, subagents, guard hooks, `AGENTS.md`) as the shared global `.vibe`, so every project container runs it out of the box.
+Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes. The installer also seeds the **Ultracode** agent setup (orchestrator, subagents, guard hooks, `AGENTS.md`) as the shared global `.vibe`, so every project container runs it out of the box.
 
 ## Ultracode workflow
 
-This installer directly sets up the **ultracode** workflow together with the container isolation — no separate setup needed. The shared global `.vibe/` it seeds contains the ultracode orchestrator agent, its subagents (`research`, `planner`, `implement`, `redteam`, `verifier`), the base default agent, the dangerous-command guard hook, and the matching `AGENTS.md`; every project's `.vibe` symlinks to it. Inside a session, `/agent ultracode` switches to the workflow.
+This installer directly sets up the **Ultracode** workflow together with the container isolation — no separate setup needed. The shared global `.vibe/` it seeds contains the Ultracode orchestrator agent, its subagents (`research`, `planner`, `implement`, `redteam`, `verifier`), the base default agent, the dangerous-command guard hook, and the matching `AGENTS.md`; every project's `.vibe` symlinks to it. Inside a session, `/agent ultracode` switches to the workflow.
 
 > Tested in practice: a GNOME GTK4 app (UI + backend) was built in a single pass, without errors in the end, and with full GNOME UI guideline compatibility. In the same test scenario, Claude Opus 5.5 High Ultracode needed a second round just for the Flatpak to compile.
 
-The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe-cli-ultracode)** contains the same ultracode workflow setup and is **standalone**: without any installer, just copy its `.vibe/` and `AGENTS.md` into a project (or into `~/.vibe`) and Vibe picks it up. Use this repo when you want the Docker isolation; use the other when you don't.
+The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe-cli-ultracode)** contains the same Ultracode workflow setup and is **standalone**: without any installer, just copy its `.vibe/` and `AGENTS.md` into a project (or into `~/.vibe`) and Vibe picks it up. Use this repo when you want the Docker isolation; use the other when you don't.
 
 ## Requirements
 
@@ -45,7 +45,7 @@ mistral-run          # new session (mistral-run -c continues the last one)
 ├── mistral/
 │   ├── AGENTS.md               ← global Vibe instructions, mounted read-only as ~/.vibe/AGENTS.md
 │   ├── mistral.env             ← MISTRAL_API_KEY + VIBE_DEFAULT_AGENT=base (docker --env-file, umask 077)
-│   └── vibe/                   ← seeded shared global .vibe: ultracode agents, hooks, config;
+│   └── vibe/                   ← seeded shared global .vibe: Ultracode agents, hooks, config;
 │                                 each project's .vibe symlinks here
 └── projects/<name>-<hash>/     ← per-project container state
     ├── build/Dockerfile        ← per-project packages (mounted as /workspace/.container/Dockerfile)
@@ -67,4 +67,4 @@ To add system packages for one project, edit `/workspace/.container/Dockerfile` 
 
 | File | Purpose |
 |---|---|
-| `install-mistral.sh` | The installer: base image, launcher, env file, global AGENTS.md + seeded ultracode `.vibe`, API check |
+| `install-mistral.sh` | The installer: base image, launcher, env file, global AGENTS.md + seeded Ultracode `.vibe`, API check |
