@@ -1,12 +1,14 @@
 # mistral-vibe-cli-dockerized
 
-Run the **Mistral Vibe CLI inside Docker — one isolated container per project** — with a single installer script: [`install-mistral.sh`](install-mistral.sh).
+Run the **Mistral Vibe CLI inside Docker — one isolated container per project, with the ultracode multi-subagent workflow built in** — using a single installer script: [`install-mistral.sh`](install-mistral.sh).
 
-Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes.
+Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes. The installer also seeds the **ultracode** agent setup (orchestrator, subagents, guard hooks, `AGENTS.md`) as the shared global `.vibe`, so every project container runs it out of the box.
 
-## One setup, two repos
+## Ultracode workflow
 
-This repo is the **runtime half** of a two-repo setup. The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe-cli-ultracode)** contains the ultracode agent workflow (`.vibe/` agents + hooks + `AGENTS.md`) and is designed to plug into exactly what this installer creates: it seeds the shared global `.vibe` (`mistral/vibe/`, which every project's `.vibe` symlinks to), mounts a global `AGENTS.md` read-only as `~/.vibe/AGENTS.md` in every container, and pins `VIBE_DEFAULT_AGENT=base` — the same default as the ultracode setup's `config.toml`. Seed the ultracode repo's `.vibe/` and `AGENTS.md` into those locations (or symlink a project's `.vibe` to the ultracode repo) and every project container runs the ultracode workflow.
+This installer directly sets up the **ultracode** workflow together with the container isolation — no separate setup needed. The shared global `.vibe/` it seeds contains the ultracode orchestrator agent, its subagents (`research`, `planner`, `implement`, `redteam`, `verifier`), the base default agent, the dangerous-command guard hook, and the matching `AGENTS.md`; every project's `.vibe` symlinks to it. Inside a session, `/agent ultracode` switches to the workflow.
+
+The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe-cli-ultracode)** contains the same ultracode workflow setup and is **standalone**: without any installer, just copy its `.vibe/` and `AGENTS.md` into a project (or into `~/.vibe`) and Vibe picks it up. Use this repo when you want the Docker isolation; use the other when you don't.
 
 ## Requirements
 
@@ -41,7 +43,7 @@ mistral-run          # new session (mistral-run -c continues the last one)
 ├── mistral/
 │   ├── AGENTS.md               ← global Vibe instructions, mounted read-only as ~/.vibe/AGENTS.md
 │   ├── mistral.env             ← MISTRAL_API_KEY + VIBE_DEFAULT_AGENT=base (docker --env-file, umask 077)
-│   └── vibe/                   ← seeded shared global .vibe (agents/skills/hooks);
+│   └── vibe/                   ← seeded shared global .vibe: ultracode agents, hooks, config;
 │                                 each project's .vibe symlinks here
 └── projects/<name>-<hash>/     ← per-project container state
     ├── build/Dockerfile        ← per-project packages (mounted as /workspace/.container/Dockerfile)
@@ -51,7 +53,7 @@ mistral-run          # new session (mistral-run -c continues the last one)
 ```
 
 - **Base image**: `mistral-base` is built from a generated Dockerfile (devcontainers Ubuntu 24.04) with the Vibe CLI pinned to a known version (`VIBE_VERSION`), so the launcher's attach behaviour always matches the CLI.
-- **Resource limits**: you choose a memory limit (default `8g`) and CPU limit (default `4`); they are validated and baked into the launcher, and surfaced in `AGENTS.md` via `@CPUS@` / `@JOBS@` / `@MEM@` placeholders.
+- **Resource limits**: you choose a memory limit (default `8g`) and CPU limit (default `4`); they are validated and baked into the launcher.
 - **Key handling**: the API key is stored once in `mistral.env` (mode 600) and passed to every new project container via `docker --env-file` — it stays out of the writable per-project `~/.vibe`. `--check` verifies the key against `https://api.mistral.ai/v1/models` (expects HTTP 200).
 - **Global instructions**: `AGENTS.md` is mounted read-only into every container; it is only created when missing, never overwritten. Edit it on the host to change global Vibe behaviour for all projects.
 
@@ -63,4 +65,4 @@ To add system packages for one project, edit `/workspace/.container/Dockerfile` 
 
 | File | Purpose |
 |---|---|
-| `install-mistral.sh` | The installer: base image, launcher, env file, global AGENTS.md/.vibe, API check |
+| `install-mistral.sh` | The installer: base image, launcher, env file, global AGENTS.md + seeded ultracode `.vibe`, API check |
