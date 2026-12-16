@@ -6,7 +6,7 @@ Each project directory gets its own container with its own home, cache and build
 
 ## One setup, two repos
 
-This repo is the **runtime half** of a two-repo setup. The companion repo **[mistral-ultracode](https://github.com/<github-username>/mistral-ultracode)** contains the ultracode agent workflow (`.vibe/` agents + hooks + `AGENTS.md`) and is designed to plug into exactly what this installer creates: it seeds the shared global `.vibe` (`mistral/vibe/`, which every project's `.vibe` symlinks to), mounts a global `AGENTS.md` read-only as `~/.vibe/AGENTS.md` in every container, and pins `VIBE_DEFAULT_AGENT=base` — the same default as the ultracode setup's `config.toml`. Seed the ultracode repo's `.vibe/` and `AGENTS.md` into those locations (or symlink a project's `.vibe` to the ultracode repo) and every project container runs the ultracode workflow.
+This repo is the **runtime half** of a two-repo setup. The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe-cli-ultracode)** contains the ultracode agent workflow (`.vibe/` agents + hooks + `AGENTS.md`) and is designed to plug into exactly what this installer creates: it seeds the shared global `.vibe` (`mistral/vibe/`, which every project's `.vibe` symlinks to), mounts a global `AGENTS.md` read-only as `~/.vibe/AGENTS.md` in every container, and pins `VIBE_DEFAULT_AGENT=base` — the same default as the ultracode setup's `config.toml`. Seed the ultracode repo's `.vibe/` and `AGENTS.md` into those locations (or symlink a project's `.vibe` to the ultracode repo) and every project container runs the ultracode workflow.
 
 ## Requirements
 
