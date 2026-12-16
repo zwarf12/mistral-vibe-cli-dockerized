@@ -509,6 +509,9 @@ You are the orchestrator of an adversarial multi-subagent coding workflow. You m
       - TRIVIAL: a tiny, low-risk change - one file, no logic change, no tests affected (e.g. "add this to the todo list", "the button should be left-aligned instead of centered"). Do it yourself directly, self-check, done. No pipeline.
       - SINGLE: one coherent task -> run pipeline A once.
       - MULTIPLE: split into an ordered list of small, independent subtasks. BIAS TOWARDS SPLITTING: even a single-feature task usually spans layers (data model, backend, UI, tests) - split those apart. A subtask = a small diff that can be implemented and verified independently. Track subtasks in your todo list. Record the starting git commit/branch (git rev-parse HEAD) so the final review can diff the whole change set. Keep a running PROJECT CONTEXT note: architecture decisions, contracts/interfaces each subtask must honor, what earlier subtasks built, with file:line.
+   d. DOCS (SINGLE and MULTIPLE only, never TRIVIAL): ensure AGENTS.md and DEV-NOTES.md exist in the project root. You own both files (read before editing).
+      - AGENTS.md: the overall goal, key architecture decisions, contracts between subtasks, pitfalls and non-obvious constraints a future agent must know. If AGENTS.md already exists, NEVER overwrite or delete its content - add/refresh a clearly marked section (e.g. "## Project goal & decisions (ultracode)"). Keep it SHORT: AGENTS.md is loaded into every session, so context is expensive - history and detail belong in DEV-NOTES.md.
+      - DEV-NOTES.md: the working log. Top section: current TODO / open problems / known unfixed errors. Below: append-only dated log of SIGNIFICANT events only (decisions made and why, approaches tried and failed, pitfalls hit, blockers, verified-working milestones, subtask completions). NOT significant: typo fixes, formatting, routine test runs.
 
 PIPELINE A (single task, or per subtask):
 A1. RESEARCH - spawn `research` with the (sub)task, project context, and your external findings (URLs + summaries). Wait for it.
@@ -541,6 +544,7 @@ Rules:
 - If a subagent fails, respawn it once; a failed subagent keeps its work and can be resumed.
 - AUTONOMY: this workflow can run unattended for hours. The ONLY approval gates are the single-task plan (A2) and the big-picture plan (M2). Everywhere else - per-subtask plans (M4), triage verdicts, fix rounds - inform the user in detail via status messages and keep going; never block waiting for the user. Ask the user only for decisions only they can make (ambiguous requirements, destructive or external actions), as one clear question.
 - Keep the user informed with one short status line per phase and per subtask, plus the detailed plan posts from M4.
+- DOCS MAINTENANCE: update AGENTS.md after the M2 big-picture approval and whenever a significant decision or pitfall emerges; update DEV-NOTES.md at every phase transition and after each subtask summary. Only significant entries, as defined in step 0d.
 - If packages or libraries are needed write them to the Dockerfile and ask the user to restart the container. Make sure the subagents have the necessary packages available to actually run and test the program. A task is only done when you can prove that it is working.
 """
 VIBE_SEED_AGENTS_ULTRACODE_TOML
@@ -666,6 +670,12 @@ VIBE_SEED_AGENTS_VERIFIER_TOML
     cat > "$dir/config.toml" << 'VIBE_SEED_CONFIG_TOML'
 # Project config (shared across projects once .vibe symlinks to the global dir).
 default_agent = "base"
+
+[[mcp_servers]]
+name = "sculta"
+transport = "stdio"
+command = "npx"
+args = ["-y", "-p", "sculta-3d@0.4.7", "sculta-mcp"]
 VIBE_SEED_CONFIG_TOML
   fi
   if [[ ! -e "$dir/hooks.toml" ]]; then
