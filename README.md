@@ -1,7 +1,5 @@
 # mistral-vibe-cli-dockerized
 
-GitHub: <https://github.com/zwarf12/mistral-vibe-cli-dockerized>
-
 Run the **Mistral Vibe CLI inside Docker — one isolated container per project** — with a single installer script: [`install-mistral.sh`](install-mistral.sh).
 
 Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes.
