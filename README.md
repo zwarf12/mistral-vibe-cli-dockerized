@@ -8,6 +8,8 @@ Each project directory gets its own container with its own home, cache and build
 
 This installer directly sets up the **ultracode** workflow together with the container isolation — no separate setup needed. The shared global `.vibe/` it seeds contains the ultracode orchestrator agent, its subagents (`research`, `planner`, `implement`, `redteam`, `verifier`), the base default agent, the dangerous-command guard hook, and the matching `AGENTS.md`; every project's `.vibe` symlinks to it. Inside a session, `/agent ultracode` switches to the workflow.
 
+> Tested in practice: a GNOME GTK4 app (UI + backend) was built in a single pass, without errors in the end, and with full GNOME UI guideline compatibility. In the same test scenario, Claude Opus 5.5 High Ultracode needed a second round just for the Flatpak to compile.
+
 The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe-cli-ultracode)** contains the same ultracode workflow setup and is **standalone**: without any installer, just copy its `.vibe/` and `AGENTS.md` into a project (or into `~/.vibe`) and Vibe picks it up. Use this repo when you want the Docker isolation; use the other when you don't.
 
 ## Requirements
