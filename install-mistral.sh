@@ -671,11 +671,6 @@ VIBE_SEED_AGENTS_VERIFIER_TOML
 # Project config (shared across projects once .vibe symlinks to the global dir).
 default_agent = "base"
 
-[[mcp_servers]]
-name = "sculta"
-transport = "stdio"
-command = "npx"
-args = ["-y", "-p", "sculta-3d@0.4.7", "sculta-mcp"]
 VIBE_SEED_CONFIG_TOML
   fi
   if [[ ! -e "$dir/hooks.toml" ]]; then
