@@ -1,0 +1,62 @@
+# mistral-vibe-cli-dockerized
+
+Run the **Mistral Vibe CLI inside Docker — one isolated container per project** — with a single installer script: [`install-mistral.sh`](install-mistral.sh).
+
+Each project directory gets its own container with its own home, cache and build state. The host only needs Docker; everything else (Vibe CLI, tools, your API key) lives inside the image and the per-project volumes.
+
+## Requirements
+
+- Docker (running) on an Ubuntu-like host
+- A Mistral API key from the web app: <https://chat.mistral.ai/code/extensions> (Code → Vibe CLI)
+- Bash
+
+## Usage
+
+```bash
+bash install-mistral.sh            # install: prompts for API key, memory/CPU limits, builds the base image
+bash install-mistral.sh --update   # rewrite launcher + base Dockerfile; keep limits, key and AGENTS.md
+bash install-mistral.sh --check    # re-check that containers reach the Mistral API with the key
+```
+
+Then, per project:
+
+```bash
+cd /path/to/your/project
+mistral-run          # new session (mistral-run -c continues the last one)
+```
+
+- Detach from a running session: `Ctrl-Q Ctrl-Q` (or just close the terminal)
+- Reattach: run `mistral-run` again from the same directory
+- Update Vibe: raise `VIBE_VERSION` in `install-mistral.sh`, run it with `--update`, then `mistral-run --rebuild-base`
+
+## What the installer sets up
+
+```
+~/.config/mistral-container/
+├── Dockerfile                  ← base image definition (applied via mistral-run --rebuild-base)
+├── mistral/
+│   ├── AGENTS.md               ← global Vibe instructions, mounted read-only as ~/.vibe/AGENTS.md
+│   ├── mistral.env             ← MISTRAL_API_KEY + VIBE_DEFAULT_AGENT=base (docker --env-file, umask 077)
+│   └── vibe/                   ← seeded shared global .vibe (agents/skills/hooks);
+│                                 each project's .vibe symlinks here
+└── projects/<name>-<hash>/     ← per-project container state
+    ├── build/Dockerfile        ← per-project packages (mounted as /workspace/.container/Dockerfile)
+    ├── cache/                  ← persistent ~/.cache
+    └── home/                   ← persistent per-project home
+~/.local/bin/mistral-run       ← the launcher (MEM_LIMIT / CPU_LIMIT are written into its source)
+```
+
+- **Base image**: `mistral-base` is built from a generated Dockerfile (devcontainers Ubuntu 24.04) with the Vibe CLI pinned to a known version (`VIBE_VERSION`), so the launcher's attach behaviour always matches the CLI.
+- **Resource limits**: you choose a memory limit (default `8g`) and CPU limit (default `4`); they are validated and baked into the launcher, and surfaced in `AGENTS.md` via `@CPUS@` / `@JOBS@` / `@MEM@` placeholders.
+- **Key handling**: the API key is stored once in `mistral.env` (mode 600) and passed to every new project container via `docker --env-file` — it stays out of the writable per-project `~/.vibe`. `--check` verifies the key against `https://api.mistral.ai/v1/models` (expects HTTP 200).
+- **Global instructions**: `AGENTS.md` is mounted read-only into every container; it is only created when missing, never overwritten. Edit it on the host to change global Vibe behaviour for all projects.
+
+## Customising a project container
+
+To add system packages for one project, edit `/workspace/.container/Dockerfile` *inside the session* (between `USER root` and `USER vscode`), then exit Vibe and restart the container — the image is rebuilt on start. The installer tells you the same when it finishes.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `install-mistral.sh` | The installer: base image, launcher, env file, global AGENTS.md/.vibe, API check |
