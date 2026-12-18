@@ -24,7 +24,7 @@ The companion repo **[mistral-ultracode](https://github.com/zwarf12/mistral-vibe
 
 ```bash
 bash install-mistral.sh            # install: prompts for API key, memory/CPU limits, builds the base image
-bash install-mistral.sh --update   # rewrite launcher + base Dockerfile; keep limits, key and AGENTS.md
+bash install-mistral.sh --update   # rewrite launcher + base Dockerfile; preserve limits, existing env values and AGENTS.md; append auth default if absent and last key is non-blank
 bash install-mistral.sh --check    # re-check that containers reach the Mistral API with the key
 ```
 
@@ -46,7 +46,7 @@ mistral-run          # new session (mistral-run -c continues the last one)
 ├── Dockerfile                  ← base image definition (applied via mistral-run --rebuild-base)
 ├── mistral/
 │   ├── AGENTS.md               ← global Vibe instructions, mounted read-only as ~/.vibe/AGENTS.md
-│   ├── mistral.env             ← MISTRAL_API_KEY + VIBE_DEFAULT_AGENT=base (docker --env-file, umask 077)
+│   ├── mistral.env             ← MISTRAL_API_KEY + VIBE_DEFAULT_AGENT=base + VIBE_AUTH_MECHANISM=api_key (docker --env-file, umask 077)
 │   └── vibe/                   ← seeded shared global .vibe: Ultracode agents, hooks, config;
 │                                 each project's .vibe symlinks here
 └── projects/<name>-<hash>/     ← per-project container state
@@ -59,6 +59,8 @@ mistral-run          # new session (mistral-run -c continues the last one)
 - **Base image**: `mistral-base` is built from a generated Dockerfile (devcontainers Ubuntu 24.04) with the Vibe CLI pinned to a known version (`VIBE_VERSION`), so the launcher's attach behaviour always matches the CLI.
 - **Resource limits**: you choose a memory limit (default `8g`) and CPU limit (default `4`); they are validated and baked into the launcher.
 - **Key handling**: the API key is stored once in `mistral.env` (mode 600) and passed to every new project container via `docker --env-file` — it stays out of the writable per-project `~/.vibe`. `--check` verifies the key against `https://api.mistral.ai/v1/models` (expects HTTP 200).
+- **Authentication default**: fresh env files include `VIBE_AUTH_MECHANISM=api_key`, which overrides persisted interactive OIDC without deleting that state. On install or `--update`, an existing env file gets that default only when no auth assignment exists and the last `MISTRAL_API_KEY` assignment in `mistral.env` is non-blank; keyless and effectively empty-key files are left unchanged. The parser handles BOM/CRLF, leading spaces/tabs, comments, missing final newlines, and duplicate keys using the last value. Existing auth assignments, including empty or unknown values, are preserved. Opt out by setting `VIBE_AUTH_MECHANISM=` (empty), which is preserved on subsequent runs. Deleting or commenting out the line does not permanently opt out when the last key is non-blank: the next install or `--update` re-appends the default. A non-ASCII leading/key-name byte after ASCII whitespace stripping (such as an NBSP-prefixed setting) causes a loud stop and leaves `mistral.env` unchanged; non-ASCII values are allowed. Recreate the project container for the change to take effect.
+- **Authentication migration scope**: only keys in `mistral.env` are detected. Keys stored only in a VIBE_HOME `.env` file or a keyring are not migrated; copy the key into `mistral.env` or add `VIBE_AUTH_MECHANISM=api_key` manually.
 - **Global instructions**: `AGENTS.md` is mounted read-only into every container; it is only created when missing, never overwritten. Edit it on the host to change global Vibe behaviour for all projects.
 
 ## Customising a project container

@@ -85,6 +85,10 @@ write_env_file() {  # <api key> (validated by the caller)
 
 # Vibe CLI key from the Mistral web app: https://chat.mistral.ai/code/extensions (Code > Vibe CLI).
 MISTRAL_API_KEY=$1
+# Force API-key auth even when persisted interactive OIDC state exists.
+# Set VIBE_AUTH_MECHANISM= (empty) to opt out of this override and restore
+# Vibe's normal auth precedence, allowing OIDC when selected.
+VIBE_AUTH_MECHANISM=api_key
 
 # Default agent for every project container. NOTE: VIBE_* env settings override
 # project-level /config choices, so remove this line if a project should pick its
@@ -101,6 +105,65 @@ VIBE_DEFAULT_AGENT=base
 EOF
   )
   mv "$ENV_FILE.new" "$ENV_FILE"
+}
+
+# Read the file once with a guarded cat so I/O errors are not mistaken for EOF,
+# then make one normalized parse pass: strip a line-1 BOM, trailing CR, and
+# leading spaces/tabs; ignore blanks/comments; and track the last key value.
+# Existing auth assignments, including empty and unknown values, are preserved.
+# Non-ASCII leading/key-name bytes bail out loudly because Unicode whitespace
+# cannot be parsed safely here; non-ASCII values are allowed. Append only for a
+# non-blank last key, then verify the new line. Never auto-repair old values:
+# truncation cannot be distinguished from deliberate intent.
+ensure_api_key_auth_env() {
+  [[ -f "$ENV_FILE" ]] || return 0
+  local LC_ALL=C
+  local content="" line="" key_value="" key_probe=""
+  local key_seen=0 auth_seen=0 line_number=0
+  if ! content=$(cat -- "$ENV_FILE"); then
+    die "Cannot read $ENV_FILE; leaving it unchanged"
+  fi
+  while IFS= read -r line || [[ -n $line ]]; do
+    line_number=$((line_number + 1))
+    if (( line_number == 1 )); then
+      line=${line#$'\xEF\xBB\xBF'}
+    fi
+    line=${line%$'\r'}
+    while [[ $line == ' '* || $line == $'\t'* ]]; do
+      line=${line:1}
+    done
+    [[ -n $line ]] || continue
+    case $line in
+      [$'\x80'-$'\xFF']*)
+        die "Cannot safely parse non-ASCII leading byte at $ENV_FILE:$line_number; leaving it unchanged"
+        ;;
+      '#'*) continue ;;
+      MISTRAL_API_KEY=*)
+        key_seen=1
+        key_value=${line#MISTRAL_API_KEY=}
+        ;;
+      VIBE_AUTH_MECHANISM=*)
+        auth_seen=1
+        ;;
+    esac
+  done <<< "$content"
+  if (( auth_seen )); then
+    return 0
+  fi
+  if (( ! key_seen )); then
+    return 0
+  fi
+  key_probe=$key_value
+  while [[ $key_probe == ' '* || $key_probe == $'\t'* ||
+           $key_probe == $'\r'* || $key_probe == $'\v'* ||
+           $key_probe == $'\f'* ]]; do
+    key_probe=${key_probe:1}
+  done
+  [[ -n $key_probe ]] || return 0
+  printf '\nVIBE_AUTH_MECHANISM=api_key\n' >> "$ENV_FILE" ||
+    die "Could not write $ENV_FILE completely"
+  grep -qFx 'VIBE_AUTH_MECHANISM=api_key' "$ENV_FILE" ||
+    die "Could not write $ENV_FILE completely"
 }
 
 # Takes effect with `mistral-run --rebuild-base`; build_base writes and builds it.
@@ -138,7 +201,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
 # pipx with a system-wide home, so any --user can run it. A new version comes
 # from a new pin here and mistral-run --rebuild-base; mistral-run turns the in-app
 # update check off (an update inside the container would be lost with it).
-ARG VIBE_VERSION=3.2.1
+ARG VIBE_VERSION=3.2.4
 RUN PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin pipx install "mistral-vibe==${VIBE_VERSION}" \
   && test "$(vibe --version)" = "vibe ${VIBE_VERSION}" \
   && rm -rf /root/.cache /root/.vibe
@@ -794,7 +857,9 @@ fi
 
 # ── --update mode ─────────────────────────────────────────────────────────────
 # Re-writes the launcher and the base Dockerfile, preserving the resource
-# limits. mistral.env (key, settings) and AGENTS.md are kept.
+# limits and AGENTS.md. Existing mistral.env values are kept; a missing
+# VIBE_AUTH_MECHANISM assignment is appended as VIBE_AUTH_MECHANISM=api_key
+# only when the last MISTRAL_API_KEY value is non-blank.
 if [[ "${1:-}" == "--update" ]]; then
   [[ -f "$BIN_DIR/mistral-run" ]] || die "No launcher at $BIN_DIR/mistral-run. Run install-mistral.sh without --update first."
   MEM_LIMIT=$(sed -n 's/^MEM_LIMIT=//p' "$BIN_DIR/mistral-run" | head -1)
@@ -802,6 +867,7 @@ if [[ "${1:-}" == "--update" ]]; then
   CPU_LIMIT=$(sed -n 's/^CPU_LIMIT=//p' "$BIN_DIR/mistral-run" | head -1)
   CPU_LIMIT="${CPU_LIMIT:-4}"
   check_limits
+  ensure_api_key_auth_env
   info "Updating launcher ($BIN_DIR/mistral-run) ..."
   write_launcher
   info "Updating base Dockerfile ($INSTALL_DIR/Dockerfile; applied by mistral-run --rebuild-base) ..."
@@ -860,6 +926,7 @@ if [[ -n "$API_KEY" ]]; then
   write_env_file "$API_KEY"
   unset API_KEY
 fi
+ensure_api_key_auth_env
 info "Writing AGENTS.md if missing ..."
 write_static_config
 info "Seeding shared global .vibe ($CONFIG_DIR/vibe) if files are missing ..."
