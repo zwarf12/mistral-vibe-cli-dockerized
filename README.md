@@ -8,7 +8,7 @@ Each project directory gets its own container with its own home, cache and build
 
 ## Ultracode workflow
 
-This installer directly sets up the **Ultracode** workflow together with the container isolation — no separate setup needed. The shared global `.vibe/` it seeds contains the Ultracode orchestrator agent, its subagents (`research`, `planner`, `implement`, `redteam`, `verifier`), the base default agent, the dangerous-command guard hook, and the matching `AGENTS.md`; every project's `.vibe` symlinks to it. Inside a session, `/agent ultracode` switches to the workflow.
+This installer directly sets up the **Ultracode** workflow together with the container isolation — no separate setup needed. The shared global `.vibe/` it seeds contains the Ultracode orchestrator agent, its subagents (`research`, `planner`, `implement`, `redteam`, `verifier`), the base default agent, the dangerous-command guard hook, and the matching `AGENTS.md`; every project bind-mounts it at `/workspace/.vibe` (unless the project has its own non-empty `.vibe`). Inside a session, `/agent ultracode` switches to the workflow.
 
 > Tested in practice: a GNOME GTK4 app (UI + backend) was built in a single pass, without errors in the end, and with full GNOME UI guideline compatibility. In the same test scenario, Claude Opus 5.5 High Ultracode needed a second round just for the Flatpak to compile.
 
@@ -38,6 +38,7 @@ mistral-run          # new session (mistral-run -c continues the last one)
 - Detach from a running session: `Ctrl-Q Ctrl-Q` (or just close the terminal)
 - Reattach: run `mistral-run` again from the same directory
 - Update Vibe: raise `VIBE_VERSION` in `install-mistral.sh`, run it with `--update`, then `mistral-run --rebuild-base`
+- The global `.vibe` reaches the project as a bind mount at `/workspace/.vibe`, so projects work on any filesystem (exFAT/FAT32 external drives included — no host symlink needed). The project dir only gets an empty `.vibe` mount-point directory; a project's own non-empty `.vibe` always wins
 
 ## What the installer sets up
 
@@ -48,7 +49,7 @@ mistral-run          # new session (mistral-run -c continues the last one)
 │   ├── AGENTS.md               ← global Vibe instructions, mounted read-only as ~/.vibe/AGENTS.md
 │   ├── mistral.env             ← MISTRAL_API_KEY + VIBE_DEFAULT_AGENT=base + VIBE_AUTH_MECHANISM=api_key (docker --env-file, umask 077)
 │   └── vibe/                   ← seeded shared global .vibe: Ultracode agents, hooks, config;
-│                                 each project's .vibe symlinks here
+│                                 mounted at /workspace/.vibe in each project without its own .vibe
 └── projects/<name>-<hash>/     ← per-project container state
     ├── build/Dockerfile        ← per-project packages (mounted as /workspace/.container/Dockerfile)
     ├── cache/                  ← persistent ~/.cache
