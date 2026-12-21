@@ -93,7 +93,7 @@ VIBE_AUTH_MECHANISM=api_key
 # Default agent for every project container. NOTE: VIBE_* env settings override
 # project-level /config choices, so remove this line if a project should pick its
 # own default agent. The agent must be discoverable in the project (e.g. via the
-# shared .vibe/agents symlinked from CONFIG_DIR/vibe).
+# shared .vibe/agents mounted from CONFIG_DIR/vibe at /workspace/.vibe).
 VIBE_DEFAULT_AGENT=base
 
 # Optional: any top-level config.toml key as VIBE_<KEY>. Set here, it applies to
@@ -339,24 +339,25 @@ fi
 mkdir -p "$projdir/build" "$projdir/cache" "$projdir/home" "$here/.container"
 touch "$projdir/home/AGENTS.md"   # mount point of the read-only global AGENTS.md
 
-# Link the project's .vibe to the global one: agents, skills, hooks, prompts and
-# config are then shared across projects. The target is mounted into the container
-# at the same absolute path, so the symlink resolves identically on the host and
-# in-container. A real existing .vibe directory always wins and is left alone.
+# Share the global .vibe (agents, skills, hooks, prompts, config) with the project
+# by bind-mounting it at /workspace/.vibe in the container. A mount works on every
+# filesystem — a host symlink fails on exFAT/FAT32/NTFS external drives — and
+# cannot go stale like a copy. The host project dir only gets an empty .vibe
+# directory as the mount point (the same pattern as .container). A project's own
+# non-empty .vibe always wins and is left alone; a symlink left by an older
+# launcher (which pointed at the global vibe) is migrated to the mount.
 mkdir -p "$cfgdir/vibe"
-if [ -e "$here/.vibe" ] && [ ! -L "$here/.vibe" ]; then
-  echo "note: $here/.vibe is a real directory; keeping it instead of the global $cfgdir/vibe" >&2
-else
-  ln -sfn "$cfgdir/vibe" "$here/.vibe"
-  # Trust the symlink target too: the project config layer loads only when the
-  # *resolved* .vibe path is trusted (path.resolve() follows the symlink to
-  # $cfgdir/vibe, whose ancestors do not include /workspace), so without this
-  # entry the shared config.toml (e.g. [[mcp_servers]]) is silently skipped.
-  tf="$projdir/home/trusted_folders.toml"
+vibe_mount=()
+
+# Trust a path in the per-project trusted_folders.toml: the project config layer
+# loads only when the resolved .vibe path is trusted, and Vibe does not trust the
+# project folder by default.
+trust() {
+  local tgt="$1" tf="$projdir/home/trusted_folders.toml"
   if [ ! -f "$tf" ]; then
-    printf 'trusted = [\n    "/workspace",\n    "%s",\n]\nuntrusted = []\n' "$cfgdir/vibe" > "$tf"
-  elif ! grep -qF "\"$cfgdir/vibe\"" "$tf"; then
-    awk -v tgt="$cfgdir/vibe" '
+    printf 'trusted = [\n    "%s",\n]\nuntrusted = []\n' "$tgt" > "$tf"
+  elif ! grep -qF "\"$tgt\"" "$tf"; then
+    awk -v tgt="$tgt" '
       !done && /^[[:space:]]*trusted[[:space:]]*=/ {
         if ($0 ~ /\[$/) { print; printf "    \"%s\",\n", tgt; done=1 }
         else { sub(/\].*$/, ""); print $0 ", \"" tgt "\"]"; done=1 }
@@ -365,6 +366,19 @@ else
       { print }
     ' "$tf" > "$tf.new" && mv "$tf.new" "$tf"
   fi
+}
+
+if [ -L "$here/.vibe" ] && [ "$(readlink "$here/.vibe")" = "$cfgdir/vibe" ]; then
+  rm "$here/.vibe"   # symlink created by an older launcher: replace with the mount
+fi
+if [ -L "$here/.vibe" ]; then
+  echo "note: $here/.vibe is a symlink; keeping it instead of mounting the global $cfgdir/vibe" >&2
+elif [ -e "$here/.vibe" ] && [ -n "$(ls -A "$here/.vibe" 2>/dev/null)" ]; then
+  echo "note: $here/.vibe is a real directory; keeping it instead of the global $cfgdir/vibe" >&2
+else
+  [ -e "$here/.vibe" ] || mkdir "$here/.vibe"   # empty mount point on the host
+  vibe_mount=(-v "$cfgdir/vibe:/workspace/.vibe:ro")
+  trust "/workspace"   # the resolved .vibe path is /workspace/.vibe, under /workspace
 fi
 [ -f "$projdir/build/Dockerfile" ] || cat >"$projdir/build/Dockerfile" <<'EOF'
 FROM mistral-base
@@ -395,10 +409,11 @@ args=(
   --pids-limit=512 --memory="$MEM_LIMIT" --cpus="$CPU_LIMIT"
   -v "$here:/workspace"
   -v "$projdir/build:/workspace/.container"
+  "${vibe_mount[@]}"   # global .vibe at /workspace/.vibe (projects without their own)
   -v "$projdir/cache:/home/vscode/.cache"
   -v "$projdir/home:/home/vscode/.vibe"
   -v "$cfgdir/AGENTS.md:/home/vscode/.vibe/AGENTS.md:ro"
-  -v "$cfgdir/vibe:$cfgdir/vibe:ro"   # same-path mount: target of the /workspace/.vibe symlink
+  -v "$cfgdir/vibe:$cfgdir/vibe:ro"   # same-path mount: target of any remaining /workspace/.vibe symlink
   --env-file "$cfgdir/mistral.env"
   -e VIBE_ENABLE_UPDATE_CHECKS=false
   -e HOME=/home/vscode -e npm_config_cache=/home/vscode/.cache/npm
@@ -433,7 +448,7 @@ RUNNER
 }
 
 # Seed the shared global .vibe ($CONFIG_DIR/vibe) with the default agent set,
-# config and hooks, so every project (whose .vibe symlinks here) gets them.
+# config and hooks, so every project (which mounts it at /workspace/.vibe) gets them.
 # Existing files are NEVER overwritten - customize them in place instead.
 write_global_vibe() {
   local dir="$CONFIG_DIR/vibe"
@@ -731,7 +746,7 @@ VIBE_SEED_AGENTS_VERIFIER_TOML
   fi
   if [[ ! -e "$dir/config.toml" ]]; then
     cat > "$dir/config.toml" << 'VIBE_SEED_CONFIG_TOML'
-# Project config (shared across projects once .vibe symlinks to the global dir).
+# Project config (shared across projects via the /workspace/.vibe mount of the global dir).
 default_agent = "base"
 
 VIBE_SEED_CONFIG_TOML
@@ -964,7 +979,7 @@ echo    "  To reattach:                         mistral-run  (from the same dire
 echo    "  To customise per-project packages:   $INSTALL_DIR/projects/<name>-<hash>/build/Dockerfile"
 echo    "                                       (inside a session: /workspace/.container/Dockerfile)"
 echo    "  To edit global Vibe instructions:    $CONFIG_DIR/AGENTS.md"
-echo    "  Global agents/skills/hooks (.vibe): $CONFIG_DIR/vibe/ (each project's .vibe symlinks here)"
+echo    "  Global agents/skills/hooks (.vibe): $CONFIG_DIR/vibe/ (mounted at /workspace/.vibe in every project without its own)"
 echo    "  To change the key or global settings: $ENV_FILE"
 echo    "  To update Vibe:                      raise VIBE_VERSION in install-mistral.sh, run it with --update,"
 echo    "                                       then mistral-run --rebuild-base"
